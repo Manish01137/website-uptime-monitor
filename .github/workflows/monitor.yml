@@ -1,0 +1,63 @@
+# Serverless scheduled monitoring with GitHub Actions.
+# Every 30 minutes a fresh cloud runner checks all sites, appends the results
+# to the SQLite DB (persisted between runs with actions/cache), builds the
+# report, and uploads it as a downloadable artifact.
+name: Uptime monitor
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"     # UTC. GitHub may delay scheduled runs at busy times.
+  workflow_dispatch:            # "Run workflow" button for demos
+
+permissions:
+  contents: read
+
+concurrency:                    # never let two runs write the DB at once
+  group: uptime-monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # Caches are immutable, so each run saves under a new key and the next
+      # run restores the most recent one via the restore-keys prefix.
+      - name: Restore database from previous runs
+        uses: actions/cache@v4
+        with:
+          path: data/monitor.db
+          key: monitor-db-${{ github.run_id }}
+          restore-keys: monitor-db-
+
+      - name: Run one round of checks
+        env:
+          ALERTS_ENABLED: ${{ vars.ALERTS_ENABLED || '0' }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python monitor.py once
+
+      - name: Build report (live data only)
+        run: python monitor.py report --live-only
+
+      - name: Checkpoint SQLite WAL into the main DB file before caching
+        run: python -c "import sqlite3; c=sqlite3.connect('data/monitor.db'); c.execute('PRAGMA wal_checkpoint(TRUNCATE)'); c.execute('PRAGMA journal_mode=DELETE'); c.close()"
+
+      - name: Upload report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: uptime-report-${{ github.run_number }}
+          path: |
+            reports/
+            logs/monitor.log
+          retention-days: 14

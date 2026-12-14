@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Website Uptime &amp; Performance Report</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><circle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%230aac23%22/></svg>">
+<!-- Chart.js from a CDN: the only external file. Tables still work offline. -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f6f7f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10);
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac;
+    --good: #0aac23; --good-ink: #006c10; --warn: #fbb315; --bad: #dc3c3d;
+    --warn-bg: #fff6e0; --bad-bg: #fdecec; --good-bg: #e9f7ec; --chip: #eef3fb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b;
+      --good-ink: #53c556; --warn-bg: #2e2510; --bad-bg: #2f1515; --good-bg: #11261a; --chip: #1d2838;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 24px 20px 60px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; }
+  h1 { font-size: 26px; margin: 0; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--ink-2); font-size: 13px; }
+  .card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 18px; }
+  section { margin-top: 18px; }
+  .banner { margin-top: 16px; padding: 12px 16px; border-radius: 10px; display: flex; gap: 10px; align-items: flex-start; }
+  .banner.synthetic { background: var(--warn-bg); border: 1px solid var(--warn); }
+  .banner.live { background: var(--good-bg); border: 1px solid var(--good); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--ring); background: var(--surface); color: var(--ink); padding: 7px 12px;
+         border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
+  .btn:hover { border-color: var(--s1); }
+  .btn.primary { background: var(--s1); color: #fff; border-color: var(--s1); }
+  .btn[aria-pressed="true"] { border-color: var(--s1); background: var(--chip); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 18px; }
+  .stat .label { color: var(--ink-2); font-size: 13px; }
+  .stat .value { font-size: 30px; font-weight: 650; margin-top: 2px; }
+  .stat .hint { color: var(--ink-2); font-size: 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  .chart-box { position: relative; height: 420px; margin-top: 10px; }
+  .chart-box.short { height: 300px; }
+  ul.insights { margin: 8px 0 0; padding-left: 20px; }
+  ul.insights li { margin: 4px 0; }
+  .table-wrap { overflow-x: auto; margin-top: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { padding: 7px 10px; border-bottom: 1px solid var(--grid); text-align: left; white-space: nowrap; }
+  th { color: var(--ink-2); font-weight: 600; font-size: 12.5px; cursor: default; }
+  th.sortable { cursor: pointer; } th.sortable:hover { color: var(--ink); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.hl-slow td { background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  tr.hl-unrel td { background: color-mix(in srgb, var(--bad) 10%, transparent); }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; margin-left: 6px; font-weight: 600; }
+  .tag.slow { background: var(--warn-bg); color: var(--ink); border: 1px solid var(--warn); }
+  .tag.unrel { background: var(--bad-bg); color: var(--ink); border: 1px solid var(--bad); }
+  .tag.syn { background: var(--chip); color: var(--ink-2); }
+  .status { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .dot.up { background: var(--good); } .dot.down { background: var(--bad); }
+  .heat td { padding: 0; text-align: center; font-size: 11px; font-variant-numeric: tabular-nums; min-width: 38px; height: 28px;
+             border: 2px solid var(--surface); border-radius: 4px; }
+  .heat td.name { text-align: left; padding: 0 8px; font-size: 12.5px; border: none; }
+  .heat th { text-align: center; padding: 4px 0; font-size: 11px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); margin-top: 6px; align-items: center; }
+  .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; margin-right: 5px; vertical-align: -1px; }
+  .ramp { display: inline-flex; } .ramp span { width: 22px; height: 10px; }
+  .note { font-size: 12px; color: var(--ink-2); margin-top: 8px; }
+  .muted { color: var(--ink-2); }
+  details summary { cursor: pointer; color: var(--ink-2); font-size: 13px; margin-top: 8px; }
+  footer { margin-top: 28px; font-size: 12.5px; color: var(--ink-2); }
+  code { font-size: 12.5px; background: var(--chip); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Website Uptime &amp; Performance Report</h1>
+      <div class="sub" id="subtitle"></div>
+    </div>
+    <div class="actions" id="actions">
+      <a class="btn" id="csv1" download>⬇ Raw checks CSV</a>
+      <a class="btn" id="csv2" download>⬇ Site summary CSV</a>
+    </div>
+  </header>
+
+  <div id="banner"></div>
+
+  <div class="cards" id="cards"></div>
+
+  <section class="card">
+    <h2>Insights</h2>
+    <div class="sub">Auto-generated from the SQL results.</div>
+    <ul class="insights" id="insights"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Per-site performance</h2>
+    <div class="sub">Response times use successful checks only. p95 = 95% of checks were faster than this.
+      <span class="tag slow">Slowest</span> <span class="tag unrel">Least reliable</span>. Click a column to sort.</div>
+    <div class="table-wrap"><table id="siteTable"></table></div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Average response time per site</h2>
+      <div class="sub">Mean of successful checks, ms. Slowest at the top.</div>
+      <div class="chart-box"><canvas id="barChart" aria-label="Average response time per site"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>Where the time goes (network phases)</h2>
+      <div class="sub">Average ms per phase: DNS → TCP → TLS → waiting for first byte → download.</div>
+      <div class="legend" id="phaseLegend"></div>
+      <div class="chart-box" style="height:394px"><canvas id="phaseChart" aria-label="Network phase breakdown per site"></canvas></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Response time by hour of day (IST)</h2>
+    <div class="sub">Average across all sites. Shows the time-of-day pattern.</div>
+    <div class="chart-box short"><canvas id="hourChart" aria-label="Average response time by hour of day"></canvas></div>
+  </section>
+
+  <section class="card">
+    <h2>Heatmap: site × hour of day (IST)</h2>
+    <div class="sub">Average response time in ms. Darker = slower.</div>
+    <div class="actions" style="margin-top:8px">
+      <button class="btn" id="heatRel" aria-pressed="true">Colour per site (shows daily pattern)</button>
+      <button class="btn" id="heatAbs" aria-pressed="false">Colour on one scale (compare sites)</button>
+    </div>
+    <div class="legend"><span>faster</span><span class="ramp" id="rampLegend"></span><span>slower</span></div>
+    <div class="table-wrap"><table class="heat" id="heatmap"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Failures &amp; downtime log</h2>
+    <div class="sub">Consecutive failed checks are grouped into one outage (SQL "gaps and islands").
+      Duration runs from the first failed check to the first successful one.</div>
+    <div class="legend" id="errorSummary"></div>
+    <div class="actions legend" id="outageControls" style="margin-top:8px"></div>
+    <div class="table-wrap"><table id="outageTable"></table></div>
+    <div class="note" id="outageNote"></div>
+  </section>
+
+  <section class="card">
+    <h2>Daily trend (IST)</h2>
+    <div class="sub">Change vs previous day is computed in SQL with <code>LAG()</code>.</div>
+    <div class="table-wrap"><table id="dailyTable"></table></div>
+  </section>
+
+  <footer>
+    <div><b>Method.</b> Each check does DNS lookup, TCP connect, TLS handshake and an HTTP GET with a 10 s timeout and
+      up to 2 retries, from the monitoring machine's network. A check is "up" when the site answers with an HTTP status
+      below 400. Timestamps are stored in UTC and shown in IST (UTC+05:30).</div>
+    <div id="footerMode" style="margin-top:6px"></div>
+  </footer>
+</div>
+
+<script>
+// All report data is injected here by uptime/report.py as one JSON object.
+const DATA = /*__REPORT_DATA__*/null;
+
+const $ = (id) => document.getElementById(id);
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = (v, d = 0) => (v === null || v === undefined) ? "–" : Number(v).toLocaleString("en-IN", {maximumFractionDigits: d, minimumFractionDigits: d});
+const hourLabel = (h) => `${(h % 12) || 12} ${h < 12 ? "AM" : "PM"}`;
+const fmtMin = (m) => m == null ? "–" : m >= 1440 ? `${(m/1440).toFixed(1)} days` : m >= 60 ? `${(m/60).toFixed(1)} h` : `${Math.round(m)} min`;
+const served = location.protocol.startsWith("http");   // opened via `monitor.py serve`?
+const S = DATA.summary, M = DATA.meta;
+const syntheticShown = M.include_synthetic && M.has_synthetic;
+
+// ---------- header, banner, actions ----------
+$("subtitle").textContent =
+  `Generated ${M.generated_ist} · ${S.sites} sites · data from ${S.first_check_ist || "–"} to ${S.last_check_ist || "–"} IST`;
+
+if (syntheticShown) {
+  $("banner").innerHTML = `<div class="banner synthetic"><span aria-hidden="true">⚠️</span><div>
+    <b>Includes SYNTHETIC demo data.</b> ${num(S.synthetic_checks)} of ${num(S.total_checks)} checks were generated by
+    <code>monitor.py seed-demo</code> to simulate a week of history; ${num(S.live_checks)} are real live checks.
+    All charts below mix both. Use <code>python monitor.py report --live-only</code>${served ? ' or the "Live data only" button' : ""} to see real measurements only.</div></div>`;
+} else {
+  $("banner").innerHTML = `<div class="banner live"><span aria-hidden="true">✅</span><div>
+    <b>LIVE DATA ONLY.</b> Every number on this page comes from real checks${M.include_synthetic ? "" : " (synthetic rows excluded)"}.</div></div>`;
+}
+$("csv1").href = M.checks_csv; $("csv2").href = M.summary_csv;
+// The figures themselves say when they include simulated data (not just the banner).
+if (syntheticShown) document.querySelectorAll("section h2").forEach((h) =>
+  h.insertAdjacentHTML("beforeend", ' <span class="tag syn" title="Includes rows generated by seed-demo">incl. synthetic data</span>'));
+$("footerMode").textContent = syntheticShown
+  ? "Data mode: live + synthetic (rows with is_synthetic = 1 are simulated)."
+  : "Data mode: live checks only.";
+
+if (served) {   // extra buttons only when the dashboard server is running
+  const a = $("actions");
+  a.insertAdjacentHTML("afterbegin", `
+    <a class="btn" href="/" aria-pressed="${M.include_synthetic}">All data</a>
+    <a class="btn" href="/?live=1" aria-pressed="${!M.include_synthetic}">Live data only</a>
+    <button class="btn primary" id="runNow">▶ Run a live check now</button>`);
+  $("runNow").onclick = async (e) => {
+    e.target.disabled = true; e.target.textContent = "Checking all sites…";
+    try { const r = await fetch("/api/check-now", {method: "POST"}); if (!r.ok) throw new Error(r.status); location.reload(); }
+    catch (err) { e.target.textContent = "Check failed: " + err; }
+  };
+}
+
+// ---------- summary cards ----------
+const cards = [
+  ["Total checks", num(S.total_checks), `${num(S.live_checks)} live · ${num(S.synthetic_checks)} synthetic`],
+  ["Overall uptime", S.uptime_pct == null ? "–" : `${num(S.uptime_pct, 2)}%`, `${num(S.up_checks)} successful checks`],
+  ["Avg response time", S.avg_ms == null ? "–" : `${num(S.avg_ms)} ms`, "successful checks only"],
+  ["Total failures", num(S.failures), `${DATA.outages.length} outage(s) detected`],
+  ["Sites monitored", num(S.sites), "from sites.json"],
+];
+$("cards").innerHTML = cards.map(([l, v, h]) =>
+  `<div class="card stat"><div class="label">${l}</div><div class="value">${v}</div><div class="hint">${h}</div></div>`).join("");
+
+// ---------- insights ----------
+$("insights").innerHTML = DATA.insights.map((t) => `<li>${t}</li>`).join("")
+  + (syntheticShown ? `<li class="muted">Note: insights include synthetic demo data.</li>` : "");
+
+// ---------- per-site table (sortable) ----------
+const siteCols = [
+  ["site_name", "Site"], ["region", "Region"], ["uptime_pct", "Uptime %", 2], ["avg_ms", "Avg ms", 0],
+  ["p95_ms", "p95 ms", 0], ["max_ms", "Max ms", 0], ["failures", "Failures", 0], ["checks", "Checks", 0], ["last_status", "Last status"],
+];
+let siteSort = {key: "avg_ms", dir: -1};
+function renderSiteTable() {
+  const rows = [...DATA.site_stats].sort((a, b) => {
+    const x = a[siteSort.key], y = b[siteSort.key];
+    if (x == null) return 1; if (y == null) return -1;
+    return (typeof x === "string" ? x.localeCompare(y) : x - y) * siteSort.dir;
+  });
+  const head = "<tr>" + siteCols.map(([k, l, d]) =>
+    `<th class="sortable ${d !== undefined ? "num" : ""}" data-k="${k}">${l}${siteSort.key === k ? (siteSort.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("") + "</tr>";
+  const body = rows.map((r) => {
+    const slow = r.slowness_rank === 1 && r.avg_ms != null, unrel = r.unreliability_rank === 1 && r.uptime_pct < 100;
+    const last = r.last_is_up
+      ? `<span class="status"><span class="dot up"></span>Up · ${r.last_status}</span>`
+      : `<span class="status"><span class="dot down"></span>Down · ${esc(r.last_error)}${r.last_status ? " " + r.last_status : ""}</span>`;
+    return `<tr class="${unrel ? "hl-unrel" : slow ? "hl-slow" : ""}">
+      <td><a href="${esc(r.site_url)}" target="_blank" rel="noopener" style="color:inherit">${esc(r.site_name)}</a>
+        ${slow ? '<span class="tag slow">Slowest</span>' : ""}${unrel ? '<span class="tag unrel">Least reliable</span>' : ""}</td>
+      <td>${esc(r.region)}</td>
+      <td class="num">${num(r.uptime_pct, 2)}</td><td class="num">${num(r.avg_ms)}</td><td class="num">${num(r.p95_ms)}</td>
+      <td class="num">${num(r.max_ms)}</td><td class="num">${num(r.failures)}</td><td class="num">${num(r.checks)}</td>
+      <td title="at ${esc(r.last_checked_ist)} IST${r.last_is_synthetic ? " (synthetic)" : ""}">${last}</td></tr>`;
+  }).join("");
+  $("siteTable").innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
+  $("siteTable").querySelectorAll("th.sortable").forEach((th) => th.onclick = () => {
+    const k = th.dataset.k; siteSort = {key: k, dir: siteSort.key === k ? -siteSort.dir : (k === "site_name" || k === "region" ? 1 : -1)};
+    renderSiteTable();
+  });
+}
+renderSiteTable();
+
+// ---------- heatmap (plain HTML table, sequential blue ramp) ----------
+const RAMP = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"];
+$("rampLegend").innerHTML = RAMP.map((c) => `<span style="background:${c}"></span>`).join("");
+const heatSites = [...new Set(DATA.heatmap.map((r) => r.site_name))];
+const heatVal = {}; DATA.heatmap.forEach((r) => heatVal[r.site_name + "|" + r.hour_ist] = r);
+let heatMode = "rel";
+function renderHeatmap() {
+  const all = DATA.heatmap.map((r) => r.avg_ms);
+  const gMin = Math.min(...all), gMax = Math.max(...all);
+  let html = "<thead><tr><th></th>" + Array.from({length: 24}, (_, h) => `<th>${h}</th>`).join("") + "</tr></thead><tbody>";
+  for (const s of heatSites) {
+    const vals = Array.from({length: 24}, (_, h) => heatVal[s + "|" + h]);
+    const present = vals.filter(Boolean).map((v) => v.avg_ms);
+    // per-site mode: scale within this site's own min..max; absolute mode: log scale across all sites
+    const lo = heatMode === "rel" ? Math.min(...present) : Math.log(gMin), hi = heatMode === "rel" ? Math.max(...present) : Math.log(gMax);
+    html += `<tr><td class="name">${esc(s)}</td>` + vals.map((v, h) => {
+      if (!v) return `<td title="${esc(s)} · ${hourLabel(h)}: no data" style="background:var(--grid)"></td>`;
+      const x = heatMode === "rel" ? v.avg_ms : Math.log(v.avg_ms);
+      const t = hi > lo ? (x - lo) / (hi - lo) : 0.5;
+      const i = Math.min(RAMP.length - 1, Math.floor(t * RAMP.length));
+      return `<td title="${esc(s)} · ${hourLabel(h)} IST: ${num(v.avg_ms)} ms avg (${v.checks} checks)"
+                  style="background:${RAMP[i]};color:${i >= 3 ? "#fff" : "#0b0b0b"}">${Math.round(v.avg_ms)}</td>`;
+    }).join("") + "</tr>";
+  }
+  $("heatmap").innerHTML = html + "</tbody>";
+  $("heatRel").setAttribute("aria-pressed", heatMode === "rel"); $("heatAbs").setAttribute("aria-pressed", heatMode === "abs");
+}
+$("heatRel").onclick = () => { heatMode = "rel"; renderHeatmap(); };
+$("heatAbs").onclick = () => { heatMode = "abs"; renderHeatmap(); };
+renderHeatmap();
+
+// ---------- outages ----------
+const eb = DATA.error_breakdown;
+$("errorSummary").innerHTML = eb.length ? "<b style='color:var(--ink)'>Failures by type:</b> " +
+  eb.map((e) => `<span>${esc(e.error_type)}: ${num(e.failures)}</span>`).join("") : "No failures recorded 🎉";
+// Long logs: hide one-check "blips" by default and show the newest 40 rows first.
+let hideBlips = DATA.outages.length > 30, showAll = false;
+$("outageControls").innerHTML = `
+  <label><input type="checkbox" id="blipBox" ${hideBlips ? "checked" : ""}> Hide single-check blips</label>
+  <button class="btn" id="showAllBtn">Show all rows</button>`;
+function renderOutages() {
+  const rows = DATA.outages.filter((o) => !hideBlips || o.failed_checks > 1 || o.ongoing);
+  const shown = showAll ? rows : rows.slice(0, 40);
+  $("outageTable").innerHTML = "<thead><tr><th>Started (IST)</th><th>Site</th><th>Error type</th><th class='num'>HTTP</th>" +
+    "<th class='num'>Failed checks</th><th>Recovered (IST)</th><th class='num'>Duration</th></tr></thead><tbody>" +
+    shown.map((o) => `<tr>
+      <td>${esc(o.started_ist)}${o.synthetic ? '<span class="tag syn">synthetic</span>' : ""}</td>
+      <td>${esc(o.site_name)}</td><td>${esc(o.error_types)}</td><td class="num">${o.http_status ?? "–"}</td>
+      <td class="num">${num(o.failed_checks)}</td>
+      <td>${o.ongoing ? '<span class="status"><span class="dot down"></span>Still down</span>' : esc(o.recovered_ist)}</td>
+      <td class="num">${fmtMin(o.duration_min)}</td></tr>`).join("") + "</tbody>";
+  $("outageNote").textContent = `Showing ${shown.length} of ${rows.length} outages` +
+    (hideBlips ? ` (${DATA.outages.length - rows.length} single-check blips hidden)` : "") + ". Full data is in the CSV export.";
+  $("showAllBtn").style.display = rows.length > shown.length ? "" : "none";
+}
+$("blipBox").onchange = (e) => { hideBlips = e.target.checked; renderOutages(); };
+$("showAllBtn").onclick = () => { showAll = true; renderOutages(); };
+renderOutages();
+
+// ---------- daily trend ----------
+$("dailyTable").innerHTML = "<thead><tr><th>Day (IST)</th><th class='num'>Checks</th><th class='num'>Uptime %</th>" +
+  "<th class='num'>Avg ms</th><th class='num'>vs previous day</th></tr></thead><tbody>" +
+  DATA.daily_trend.map((d) => `<tr><td>${d.day_ist}</td><td class="num">${num(d.checks)}</td><td class="num">${num(d.uptime_pct, 2)}</td>
+    <td class="num">${num(d.avg_ms)}</td><td class="num">${d.avg_ms_change == null ? "–" : (d.avg_ms_change > 0 ? "+" : "") + num(d.avg_ms_change) + " ms"}</td></tr>`).join("") + "</tbody>";
+
+// ---------- charts (Chart.js) ----------
+if (window.Chart) {
+  Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+  Chart.defaults.color = css("--ink-2");
+  Chart.defaults.borderColor = css("--grid");
+  Chart.defaults.plugins.legend.display = false;
+  Chart.defaults.plugins.tooltip.backgroundColor = "rgba(25,25,25,0.92)";
+  Chart.defaults.maintainAspectRatio = false;
+  const surface = css("--surface");
+  const msAxis = (title) => ({ beginAtZero: true, title: {display: true, text: title}, grid: {color: css("--grid")}, border: {color: css("--axis")} });
+
+  // 1) Average response time per site: horizontal bar, single series
+  const bars = DATA.site_stats.filter((r) => r.avg_ms != null);
+  new Chart($("barChart"), {
+    type: "bar",
+    data: { labels: bars.map((r) => r.site_name),
+            datasets: [{ data: bars.map((r) => r.avg_ms), backgroundColor: css("--s1"),
+                         borderRadius: 4, borderSkipped: "start", barPercentage: 0.75, categoryPercentage: 0.9 }] },
+    options: { indexAxis: "y", interaction: {mode: "nearest", axis: "y", intersect: false},
+      scales: { x: msAxis("ms"), y: {grid: {display: false}} },
+      plugins: { tooltip: { callbacks: { label: (c) => {
+        const r = bars[c.dataIndex]; return [`Avg ${num(r.avg_ms)} ms`, `p95 ${num(r.p95_ms)} ms`, `Uptime ${num(r.uptime_pct, 2)}%`]; } } } } }
+  });
+
+  // 2) Network phases: stacked horizontal bar, 5 series in fixed palette order
+  const P = DATA.phase_breakdown;
+  const phases = [["dns_ms", "DNS", "--s1"], ["tcp_ms", "TCP connect", "--s2"], ["tls_ms", "TLS handshake", "--s3"],
+                  ["ttfb_ms", "Waiting (TTFB)", "--s4"], ["download_ms", "Download", "--s5"]];
+  $("phaseLegend").innerHTML = phases.map(([, l, c]) => `<span><span class="sw" style="background:${css(c)}"></span>${l}</span>`).join("");
+  new Chart($("phaseChart"), {
+    type: "bar",
+    data: { labels: P.map((r) => r.site_name),
+            datasets: phases.map(([k, l, c], i) => ({ label: l, data: P.map((r) => r[k]), backgroundColor: css(c),
+              borderColor: surface, borderWidth: {right: i < phases.length - 1 ? 2 : 0},   // 2px gap between segments
+              borderRadius: i === phases.length - 1 ? {topRight: 4, bottomRight: 4} : 0, borderSkipped: false,
+              barPercentage: 0.75, categoryPercentage: 0.9 })) },
+    options: { indexAxis: "y", interaction: {mode: "index", axis: "y", intersect: false},
+      scales: { x: {...msAxis("ms (average of successful checks)"), stacked: true}, y: {stacked: true, grid: {display: false}} },
+      plugins: { tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${num(c.raw)} ms`,
+                                         footer: (items) => `Total: ${num(P[items[0].dataIndex].total_ms)} ms` } } } }
+  });
+
+  // 3) Hour of day: line, single series, crosshair-style index tooltip
+  const H = DATA.hourly_pattern;
+  new Chart($("hourChart"), {
+    type: "line",
+    data: { labels: H.map((h) => hourLabel(h.hour_ist)),
+            datasets: [{ label: "Avg response time", data: H.map((h) => h.avg_ms), borderColor: css("--s1"),
+                         backgroundColor: css("--s1"), borderWidth: 2, tension: 0.3, pointRadius: 0, pointHoverRadius: 5,
+                         pointHoverBorderColor: surface, pointHoverBorderWidth: 2 }] },
+    options: { interaction: {mode: "index", intersect: false},
+      scales: { y: msAxis("ms"), x: {grid: {display: false}, title: {display: true, text: "Hour of day (IST)"}} },
+      plugins: { tooltip: { callbacks: { label: (c) => {
+        const h = H[c.dataIndex]; return [`Avg ${num(h.avg_ms)} ms`, `TTFB ${num(h.avg_ttfb_ms)} ms`, `Uptime ${num(h.uptime_pct, 2)}% (${h.failures} failures)`]; } } } } }
+  });
+} else {
+  document.querySelectorAll(".chart-box").forEach((b) => b.innerHTML =
+    '<p class="muted">Charts need internet access to load Chart.js from the CDN. Tables below still work.</p>');
+}
+</script>
+</body>
+</html>

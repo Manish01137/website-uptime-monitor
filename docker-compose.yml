@@ -1,0 +1,41 @@
+# Two containers sharing one SQLite database on a named volume:
+#   monitor   - runs the checks every MONITOR_INTERVAL seconds
+#   dashboard - serves the report at http://localhost:8000
+# Start:  docker compose up -d --build      Logs: docker compose logs -f monitor
+services:
+  monitor:
+    build: .
+    command: ["python", "monitor.py", "run", "--report"]
+    restart: unless-stopped
+    environment:
+      MONITOR_INTERVAL: ${MONITOR_INTERVAL:-300}
+      ALERTS_ENABLED: ${ALERTS_ENABLED:-0}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+    volumes:
+      - monitor-data:/app/data
+      - monitor-reports:/app/reports
+      - monitor-logs:/app/logs
+
+  dashboard:
+    build: .
+    command: ["python", "monitor.py", "serve", "--host", "0.0.0.0", "--port", "8000"]
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    depends_on:
+      - monitor
+    volumes:
+      - monitor-data:/app/data
+      - monitor-reports:/app/reports
+      - monitor-logs:/app/logs
+
+volumes:
+  monitor-data:
+  monitor-reports:
+  monitor-logs:
