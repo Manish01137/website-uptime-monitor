@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Generated data (recreate with: python monitor.py init-db / seed-demo / report)
+data/*.db
+data/*.db-*
+logs/*.log*
+reports/*.html
+reports/*.csv
+
+# Secrets for alerts
+.env
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

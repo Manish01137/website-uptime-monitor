@@ -1,0 +1,21 @@
+{
+  "_comment": "Add or remove sites here. The monitor syncs this file into the `sites` table on every run. Removed sites are marked inactive (history is kept). category/region are free text used for grouping in the report.",
+  "sites": [
+    {"name": "Google",              "url": "https://www.google.com",                        "category": "search",     "region": "Global"},
+    {"name": "GitHub",              "url": "https://github.com",                            "category": "developer",  "region": "Global"},
+    {"name": "Wikipedia",           "url": "https://www.wikipedia.org",                     "category": "reference",  "region": "Global"},
+    {"name": "Amazon India",        "url": "https://www.amazon.in",                         "category": "ecommerce",  "region": "India"},
+    {"name": "Flipkart",            "url": "https://www.flipkart.com",                      "category": "ecommerce",  "region": "India"},
+    {"name": "IRCTC",               "url": "https://www.irctc.co.in",                       "category": "government", "region": "India"},
+    {"name": "NPTEL",               "url": "https://nptel.ac.in",                           "category": "education",  "region": "India"},
+    {"name": "Alliance University", "url": "https://www.alliance.edu.in",                   "category": "education",  "region": "India"},
+    {"name": "India.gov.in",        "url": "https://www.india.gov.in",                      "category": "government", "region": "India"},
+    {"name": "Cloudflare",          "url": "https://www.cloudflare.com",                    "category": "cloud",      "region": "Global"},
+    {"name": "Microsoft",           "url": "https://www.microsoft.com",                     "category": "cloud",      "region": "Global"},
+    {"name": "Azure Status",        "url": "https://azure.status.microsoft/en-us/status",   "category": "cloud",      "region": "Global"},
+    {"name": "Vercel",              "url": "https://vercel.com",                            "category": "cloud",      "region": "Global"},
+    {"name": "Netlify",             "url": "https://www.netlify.com",                       "category": "cloud",      "region": "Global"},
+    {"name": "Stack Overflow",      "url": "https://stackoverflow.com",                     "category": "developer",  "region": "Global"},
+    {"name": "Broken Demo Site",    "url": "https://status.broken-demo-site.invalid",       "category": "test",       "region": "Test"}
+  ]
+}

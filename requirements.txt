@@ -1,0 +1,5 @@
+# The monitor uses only the Python standard library (socket, ssl, http.client,
+# sqlite3, concurrent.futures, http.server) so every network phase is visible.
+# certifi supplies an up-to-date bundle of trusted CA certificates for TLS
+# verification (macOS Python and slim Docker images may not ship one).
+certifi>=2024.2.2

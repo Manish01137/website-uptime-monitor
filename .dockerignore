@@ -1,0 +1,10 @@
+.git
+.github
+__pycache__/
+*.pyc
+data/
+reports/
+logs/
+.env
+.venv/
+.DS_Store
