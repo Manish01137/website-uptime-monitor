@@ -21,6 +21,21 @@ log = logging.getLogger("server")
 _db_lock = threading.Lock()  # sqlite3 connections should not be shared between threads at once
 
 
+CSV_FILES = ("/checks.csv", "/site_summary.csv", "/checks_live.csv", "/site_summary_live.csv")
+
+
+def auth_ok(path: str, authorization_header: str | None) -> bool:
+    """HTTP Basic Auth, only when DASHBOARD_PASSWORD is set. /health stays open
+    so Docker / Azure / Vercel health probes work. compare_digest avoids timing
+    attacks. Shared by this server and the Vercel app (app.py)."""
+    if not config.DASHBOARD_PASSWORD or urlsplit(path).path == "/health":
+        return True
+    expected = base64.b64encode(
+        f"{config.DASHBOARD_USER}:{config.DASHBOARD_PASSWORD}".encode()).decode()
+    got = (authorization_header or "").removeprefix("Basic ").strip()
+    return hmac.compare_digest(got, expected)
+
+
 class Handler(BaseHTTPRequestHandler):
     conn = None  # set in serve()
 
@@ -33,14 +48,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _authorized(self) -> bool:
-        """HTTP Basic Auth, only when DASHBOARD_PASSWORD is set. /health stays open
-        so Docker / Azure health probes work. compare_digest avoids timing attacks."""
-        if not config.DASHBOARD_PASSWORD or urlsplit(self.path).path == "/health":
-            return True
-        expected = base64.b64encode(
-            f"{config.DASHBOARD_USER}:{config.DASHBOARD_PASSWORD}".encode()).decode()
-        got = self.headers.get("Authorization", "").removeprefix("Basic ").strip()
-        if hmac.compare_digest(got, expected):
+        if auth_ok(self.path, self.headers.get("Authorization")):
             return True
         self.send_response(401)
         self.send_header("WWW-Authenticate", 'Basic realm="Uptime Monitor"')
@@ -57,7 +65,7 @@ class Handler(BaseHTTPRequestHandler):
             with _db_lock:
                 html = report.generate(self.conn, include_synthetic=not live_only)["html"].read_bytes()
             self._send(200, html, "text/html; charset=utf-8")
-        elif url.path in ("/checks.csv", "/site_summary.csv", "/checks_live.csv", "/site_summary_live.csv"):
+        elif url.path in CSV_FILES:
             path = config.REPORT_DIR / url.path.lstrip("/")
             if path.exists():
                 self._send(200, path.read_bytes(), "text/csv; charset=utf-8")

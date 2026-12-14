@@ -141,5 +141,36 @@ class TestSeedAndReport(unittest.TestCase):
         self.assertEqual(db.prune(conn, 90), 1)
 
 
+class TestAuthAndServerless(unittest.TestCase):
+    def setUp(self):
+        self._old = config.DASHBOARD_PASSWORD
+        config.DASHBOARD_PASSWORD = "s3cret"
+
+    def tearDown(self):
+        config.DASHBOARD_PASSWORD = self._old
+
+    def test_basic_auth(self):
+        import base64
+        from uptime.server import auth_ok
+        good = "Basic " + base64.b64encode(b"admin:s3cret").decode()
+        bad = "Basic " + base64.b64encode(b"admin:nope").decode()
+        self.assertTrue(auth_ok("/", good))
+        self.assertFalse(auth_ok("/", bad))
+        self.assertFalse(auth_ok("/", None))
+        self.assertTrue(auth_ok("/health", None))   # probes never need a password
+
+    def test_wsgi_app_auth_and_health(self):
+        import app as vercel_app
+        statuses = []
+
+        def start_response(status, headers):
+            statuses.append(status)
+
+        vercel_app.app({"PATH_INFO": "/", "REQUEST_METHOD": "GET"}, start_response)
+        body = vercel_app.app({"PATH_INFO": "/health", "REQUEST_METHOD": "GET"}, start_response)
+        self.assertEqual(statuses, ["401 Unauthorized", "200 OK"])
+        self.assertEqual(b"".join(body), b"ok")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -169,6 +169,7 @@ Talking points while it runs:
 | Concurrency | SQLite WAL mode + busy timeout, so the dashboard reads while the monitor writes |
 | CI | `.github/workflows/ci.yml`: unit tests on Python 3.11/3.12, CLI smoke test, Docker build + health check |
 | Scheduled cloud runs | `.github/workflows/monitor.yml` (runs from the default branch) |
+| Serverless demo | `app.py` (WSGI) + `vercel.json` for Vercel; see DEPLOY.md, Option D |
 
 Run with Docker:
 
@@ -206,6 +207,8 @@ Chart.js from a CDN; the tables work offline.
 ```
 Website-Monitor/
 ├── monitor.py              CLI entry point
+├── app.py                  serverless (Vercel) WSGI entrypoint
+├── vercel.json, .python-version, .vercelignore
 ├── sites.json              sites to monitor (edit me)
 ├── schema.sql              tables, indexes, view
 ├── queries.sql             every analysis query, commented

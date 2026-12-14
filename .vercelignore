@@ -1,0 +1,12 @@
+# Not needed in the serverless bundle
+.git
+.github
+tests
+data
+reports
+logs
+Dockerfile
+docker-compose.yml
+.dockerignore
+.env
+*.md

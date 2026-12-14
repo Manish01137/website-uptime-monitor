@@ -92,6 +92,32 @@ to **Azure Database for PostgreSQL**: the schema and queries are standard SQL an
 
 ---
 
+## Option D: Vercel (public demo dashboard)
+
+Vercel runs **serverless functions**, not long-running processes, so it suits the
+*dashboard* but not the 24×7 monitor:
+
+| | Docker / Azure VM | Vercel |
+|---|---|---|
+| Checks | every 5 min, forever | a live round when someone opens the page (at most every `VERCEL_REFRESH_S`, default 300 s) |
+| Storage | SQLite on a disk volume, permanent | SQLite in `/tmp`, **wiped when the function instance stops** |
+| History | real, grows forever | 7-day **synthetic** demo history seeded on each cold start (labelled), plus the live checks since then |
+
+How it is wired: Vercel finds `app.py` (a plain WSGI `app`, no framework) and routes
+every request to it. `vercel.json` pins the function to **Mumbai (`bom1`)**, so latencies are
+measured from India, and allows 60 s per request. `.python-version` selects Python 3.12.
+
+1. Import the GitHub repo at vercel.com → *Add New → Project*. Framework preset: **Other**. No build command needed.
+2. Optional *Environment Variables*: `DASHBOARD_PASSWORD` (login), `VERCEL_SEED_DEMO=0`
+   (live data only), `VERCEL_REFRESH_S=120`.
+3. Deploy. Every push to `main` redeploys; other branches get preview URLs.
+
+Test the serverless app locally with `python app.py`, then open http://localhost:8001.
+Vercel Cron cannot replace the scheduler on the Hobby plan (minimum: once a day), so
+for real scheduled history use Option A, B or C.
+
+---
+
 ## Production checklist
 
 - [ ] `DASHBOARD_PASSWORD` set (or the dashboard reachable only through an SSH tunnel)
