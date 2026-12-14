@@ -1,14 +1,21 @@
 # Two containers sharing one SQLite database on a named volume:
 #   monitor   - runs the checks every MONITOR_INTERVAL seconds
 #   dashboard - serves the report at http://localhost:8000
-# Start:  docker compose up -d --build      Logs: docker compose logs -f monitor
+# Start:  cp .env.example .env   (edit values)   then   docker compose up -d --build
+# Logs:   docker compose logs -f monitor           Status: docker compose ps
 services:
   monitor:
     build: .
+    image: uptime-monitor:latest
     command: ["python", "monitor.py", "run", "--report"]
     restart: unless-stopped
+    stop_grace_period: 30s          # let a running round finish on `docker compose down`
+    logging:                        # cap container log size on small VMs
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
     environment:
       MONITOR_INTERVAL: ${MONITOR_INTERVAL:-300}
+      MONITOR_RETENTION_DAYS: ${MONITOR_RETENTION_DAYS:-90}
       ALERTS_ENABLED: ${ALERTS_ENABLED:-0}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
@@ -24,12 +31,23 @@ services:
 
   dashboard:
     build: .
+    image: uptime-monitor:latest     # same image as the monitor, different command
     command: ["python", "monitor.py", "serve", "--host", "0.0.0.0", "--port", "8000"]
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "${DASHBOARD_PORT:-8000}:8000"
+    environment:
+      MONITOR_INTERVAL: ${MONITOR_INTERVAL:-300}
+      DASHBOARD_USER: ${DASHBOARD_USER:-admin}
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:-}
     depends_on:
       - monitor
+    # The dashboard is healthy when its web server answers.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
     volumes:
       - monitor-data:/app/data
       - monitor-reports:/app/reports

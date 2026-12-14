@@ -34,6 +34,13 @@ USER_AGENT = _env(
     "UptimeMonitor/1.0 (college networks project; Python)",
 )
 
+# --- operations ------------------------------------------------------------
+# Delete checks older than this many days (0 = keep forever). Checked once a day.
+RETENTION_DAYS = int(_env("MONITOR_RETENTION_DAYS", 90))
+# Optional HTTP Basic Auth for the dashboard (set both to enable).
+DASHBOARD_USER = _env("DASHBOARD_USER", "admin")
+DASHBOARD_PASSWORD = _env("DASHBOARD_PASSWORD", "")
+
 # --- alerts (off by default) ---------------------------------------------
 ALERTS_ENABLED = _env("ALERTS_ENABLED", "0") == "1"
 ALERT_AFTER_FAILURES = int(_env("ALERT_AFTER_FAILURES", 3))

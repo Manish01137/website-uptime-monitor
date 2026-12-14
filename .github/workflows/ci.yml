@@ -1,0 +1,52 @@
+# Continuous integration: every push / pull request must pass the tests,
+# a CLI smoke run, and a Docker build that reaches a healthy state.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: CLI smoke test (live check + synthetic data + both reports)
+        run: |
+          python monitor.py init-db
+          python monitor.py once
+          python monitor.py seed-demo --days 1
+          python monitor.py report
+          python monitor.py report --live-only
+          python monitor.py health
+          test -s reports/report.html && test -s reports/checks.csv
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t uptime-monitor:ci .
+      - name: Container runs a round and becomes healthy
+        run: |
+          docker run -d --name mon -e MONITOR_INTERVAL=30 uptime-monitor:ci
+          for i in $(seq 1 30); do
+            docker exec mon python monitor.py health && exit 0
+            sleep 5
+          done
+          docker logs mon
+          exit 1

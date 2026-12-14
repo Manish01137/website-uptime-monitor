@@ -29,10 +29,12 @@ A small Linux VM runs both containers and keeps the SQLite file on its disk.
    curl -fsSL https://get.docker.com | sudo sh
    sudo usermod -aG docker $USER && exit      # log in again afterwards
    ```
-3. **Copy the project and start it**:
+3. **Copy the project, configure, and start it**:
    ```bash
-   git clone <your-repo-url> website-monitor && cd website-monitor
+   git clone https://github.com/Manish01137/website-uptime-monitor.git && cd website-uptime-monitor
+   cp .env.example .env && nano .env     # set DASHBOARD_PASSWORD at least
    docker compose up -d --build
+   docker compose ps                     # wait until both show "(healthy)"
    ```
    `restart: unless-stopped` brings both containers back after a reboot.
 4. **Open the dashboard**. Either use an SSH tunnel (safest, nothing exposed):
@@ -76,8 +78,10 @@ az container create -g uptime-rg -n uptime-monitor \
   --azure-file-volume-account-key $KEY \
   --azure-file-volume-share-name monitordata \
   --azure-file-volume-mount-path /app/data \
-  --environment-variables MONITOR_INTERVAL=300
+  --environment-variables MONITOR_INTERVAL=300 \
+  --secure-environment-variables DASHBOARD_PASSWORD=<choose-a-password>
 ```
+`--secure-environment-variables` keeps the password hidden in the portal and in `az container show`.
 
 Dashboard: `http://<unique-label>.centralindia.azurecontainer.io:8000`.
 
@@ -85,6 +89,19 @@ Dashboard: `http://<unique-label>.centralindia.azurecontainer.io:8000`.
 locking is weaker than on a local disk. That is why the single-container `serve --monitor`
 mode is used here (one process owns the DB). For a multi-writer production setup, switch
 to **Azure Database for PostgreSQL**: the schema and queries are standard SQL and port with small changes.
+
+---
+
+## Production checklist
+
+- [ ] `DASHBOARD_PASSWORD` set (or the dashboard reachable only through an SSH tunnel)
+- [ ] `docker compose ps` shows both services **healthy**
+- [ ] `docker compose logs monitor` shows a "Round done" line every interval
+- [ ] Do **not** run `seed-demo` on a production deployment (keep data 100% live)
+- [ ] Alerts: `ALERTS_ENABLED=1` plus Telegram or SMTP credentials in `.env`, then test by adding a broken URL
+- [ ] Backups: `docker compose exec monitor python -c "import sqlite3; sqlite3.connect('data/monitor.db').backup(sqlite3.connect('data/backup.db'))"`,
+      or snapshot the VM disk with Azure Backup
+- [ ] Updates: `git pull && docker compose up -d --build` (data lives on named volumes, so it survives)
 
 ---
 

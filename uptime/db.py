@@ -88,3 +88,21 @@ def last_checks(conn: sqlite3.Connection, site_id: int, n: int) -> list[sqlite3.
            ORDER BY checked_at DESC LIMIT ?""",
         (site_id, n),
     ).fetchall()
+
+
+def prune(conn: sqlite3.Connection, days: int) -> int:
+    """Data retention: delete checks older than `days` days. Returns rows deleted."""
+    with conn:
+        n = conn.execute("DELETE FROM checks WHERE checked_at < datetime('now', ?)",
+                         (f"-{int(days)} days",)).rowcount
+    if n:
+        conn.execute("PRAGMA optimize")
+    return n
+
+
+def last_live_check_age_s(conn: sqlite3.Connection) -> float | None:
+    """Seconds since the newest LIVE check, or None if there are none (used by `health`)."""
+    row = conn.execute(
+        """SELECT (julianday('now') - julianday(MAX(checked_at))) * 86400 AS age
+           FROM checks WHERE is_synthetic = 0""").fetchone()
+    return None if row["age"] is None else float(row["age"])

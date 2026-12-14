@@ -8,6 +8,8 @@ report on every page load, so a refresh always shows the latest data.
   POST /api/check-now run one live monitoring round, then reload the page
 """
 
+import base64
+import hmac
 import logging
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,7 +32,25 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _authorized(self) -> bool:
+        """HTTP Basic Auth, only when DASHBOARD_PASSWORD is set. /health stays open
+        so Docker / Azure health probes work. compare_digest avoids timing attacks."""
+        if not config.DASHBOARD_PASSWORD or urlsplit(self.path).path == "/health":
+            return True
+        expected = base64.b64encode(
+            f"{config.DASHBOARD_USER}:{config.DASHBOARD_PASSWORD}".encode()).decode()
+        got = self.headers.get("Authorization", "").removeprefix("Basic ").strip()
+        if hmac.compare_digest(got, expected):
+            return True
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="Uptime Monitor"')
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return False
+
     def do_GET(self):
+        if not self._authorized():
+            return
         url = urlsplit(self.path)
         if url.path in ("/", "/index.html", "/report.html"):
             live_only = parse_qs(url.query).get("live", ["0"])[0] == "1"
@@ -49,6 +69,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, b"Not found", "text/plain")
 
     def do_POST(self):
+        if not self._authorized():
+            return
         if urlsplit(self.path).path == "/api/check-now":
             with _db_lock:
                 results = runner.run_once(self.conn)
@@ -74,6 +96,9 @@ def serve(host: str, port: int, monitor_interval: int | None = None) -> None:
             runner.run_forever(mconn, monitor_interval)
         threading.Thread(target=loop, daemon=True, name="monitor-loop").start()
 
+    if host not in ("127.0.0.1", "localhost") and not config.DASHBOARD_PASSWORD:
+        log.warning("Dashboard is reachable from the network WITHOUT a password. "
+                    "Set DASHBOARD_PASSWORD to enable login.")
     httpd = ThreadingHTTPServer((host, port), Handler)
     log.info("Dashboard on http://%s:%d  (live-only view: /?live=1)",
              "localhost" if host in ("0.0.0.0", "127.0.0.1") else host, port)

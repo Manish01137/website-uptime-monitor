@@ -104,10 +104,15 @@ pip install -r requirements.txt    # only 'certifi'; everything else is the stan
 | `python monitor.py report --open` | Build the report and open it in the browser |
 | `python monitor.py serve` | Dashboard at http://localhost:8000 (`/?live=1` = live only) |
 | `python monitor.py serve --monitor --demo` | Dashboard **and** a 30 s monitor loop in one process |
+| `python monitor.py health` | Exit 0 if the latest live check is recent (used by Docker / Azure health probes) |
+| `python monitor.py prune --days 90` | Delete checks older than N days (the `run` loop also does this daily) |
+| `python -m unittest discover -s tests -v` | Run the 11 offline unit tests (SQL, schema, error types, seed, report) |
 
 Configuration is done with environment variables (see `uptime/config.py`):
 `MONITOR_INTERVAL`, `MONITOR_TIMEOUT`, `MONITOR_RETRIES`, `MONITOR_WORKERS`,
-`MONITOR_DB`, `ALERTS_ENABLED`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_*`.
+`MONITOR_DB`, `MONITOR_RETENTION_DAYS`, `DASHBOARD_USER`, `DASHBOARD_PASSWORD`,
+`ALERTS_ENABLED`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_*`.
+Copy `.env.example` to `.env` to set them for Docker.
 
 **Add or remove a site:** edit `sites.json`. The next run picks it up. A removed
 site is marked `active = 0`, so its history is kept but hidden.
@@ -150,6 +155,30 @@ Talking points while it runs:
 - After 3 failed checks in a row an `ALERT:` line is logged; it is sent to Telegram
   or e-mail only when `ALERTS_ENABLED=1`.
 
+## Deployment readiness
+
+| Concern | How it's handled |
+|---|---|
+| Packaging | `Dockerfile` (slim Python, non-root user, data/reports/logs on volumes) |
+| Orchestration | `docker-compose.yml`: monitor + dashboard, `restart: unless-stopped`, capped log size |
+| Health | `HEALTHCHECK` runs `monitor.py health` (fails if no live check for 3 intervals); dashboard has `/health` |
+| Graceful shutdown | SIGTERM (`docker stop`) is handled like Ctrl+C; the current DB transaction completes |
+| Config and secrets | Environment variables only; `.env.example` template; `.env` is git-ignored |
+| Security | Optional HTTP Basic Auth (`DASHBOARD_PASSWORD`), with a warning if exposed without it; binds to localhost by default |
+| Data growth | Daily retention (`MONITOR_RETENTION_DAYS`, default 90) + `prune` command |
+| Concurrency | SQLite WAL mode + busy timeout, so the dashboard reads while the monitor writes |
+| CI | `.github/workflows/ci.yml`: unit tests on Python 3.11/3.12, CLI smoke test, Docker build + health check |
+| Scheduled cloud runs | `.github/workflows/monitor.yml` (runs from the default branch) |
+
+Run with Docker:
+
+```bash
+cp .env.example .env              # set DASHBOARD_PASSWORD if the port is public
+docker compose up -d --build
+docker compose ps                 # both services should become "healthy"
+open http://localhost:8000
+```
+
 ## What the report shows (screenshot guide)
 
 1. **Header and banner**: a yellow banner when synthetic rows are included (with exact
@@ -191,8 +220,10 @@ Website-Monitor/
 │   ├── alerts.py           Telegram / e-mail alerts
 │   ├── logutil.py          console + rotating file logging
 │   └── templates/report.html
-├── Dockerfile, docker-compose.yml, .dockerignore
-├── .github/workflows/monitor.yml
+├── tests/test_core.py      unit tests (unittest, offline)
+├── Dockerfile, docker-compose.yml, .dockerignore, .env.example
+├── .github/workflows/ci.yml       tests + Docker build on every push
+├── .github/workflows/monitor.yml  scheduled checks + report artifact
 ├── DEPLOY.md               Azure VM / ACI / Azure Monitor
 ├── data/  logs/  reports/  (generated)
 ```

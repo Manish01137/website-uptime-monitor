@@ -9,10 +9,13 @@
     python monitor.py report               build reports/report.html + CSVs
     python monitor.py report --live-only   ...using real checks only
     python monitor.py serve                dashboard at http://localhost:8000
+    python monitor.py health               exit 0 if live checks are recent (for Docker/Azure)
+    python monitor.py prune --days 90      delete checks older than N days
 """
 
 import argparse
 import logging
+import signal
 import sys
 import webbrowser
 
@@ -49,7 +52,7 @@ def cmd_run(args):
     try:
         runner.run_forever(conn, interval, make_report=args.report, rounds=args.rounds)
     except KeyboardInterrupt:
-        log.info("Stopped by user")
+        log.info("Stopped (Ctrl+C or SIGTERM)")
 
 
 def cmd_seed_demo(args):
@@ -78,6 +81,25 @@ def cmd_serve(args):
     if args.monitor:
         interval = config.DEMO_INTERVAL_S if args.demo else (args.interval or config.INTERVAL_S)
     server.serve(args.host, args.port, monitor_interval=interval)
+
+
+def cmd_health(args):
+    """Health probe: healthy when the newest live check is younger than
+    max-age (default 3 x interval). Exit code 0 = healthy, 1 = unhealthy."""
+    max_age = args.max_age or 3 * config.INTERVAL_S
+    conn = db.connect()
+    db.init_db(conn)
+    age = db.last_live_check_age_s(conn)
+    if age is None or age > max_age:
+        print(f"UNHEALTHY: last live check {'never' if age is None else f'{age:.0f}s ago'} "
+              f"(max {max_age}s)")
+        sys.exit(1)
+    print(f"OK: last live check {age:.0f}s ago")
+
+
+def cmd_prune(args):
+    conn = open_db()
+    log.info("Deleted %d checks older than %d days", db.prune(conn, args.days), args.days)
 
 
 def build_parser():
@@ -116,12 +138,28 @@ def build_parser():
     s.add_argument("--interval", type=int)
     s.add_argument("--demo", action="store_true")
     s.set_defaults(func=cmd_serve)
+
+    s = sub.add_parser("health", help="exit 0 if the latest live check is recent")
+    s.add_argument("--max-age", type=int, help="seconds (default 3 x MONITOR_INTERVAL)")
+    s.set_defaults(func=cmd_health)
+
+    s = sub.add_parser("prune", help="delete checks older than N days")
+    s.add_argument("--days", type=int, default=config.RETENTION_DAYS or 90)
+    s.set_defaults(func=cmd_prune)
     return p
+
+
+def _on_sigterm(signum, frame):
+    """`docker stop` / Azure send SIGTERM: treat it like Ctrl+C so the current
+    DB transaction finishes and the process exits cleanly."""
+    raise KeyboardInterrupt
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
-    setup_logging(args.verbose)
+    if args.command != "health":     # keep the health probe's output short
+        setup_logging(args.verbose)
+    signal.signal(signal.SIGTERM, _on_sigterm)
     args.func(args)
 
 

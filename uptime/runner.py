@@ -45,12 +45,20 @@ def run_forever(conn, interval: int, make_report: bool = False, rounds: int | No
     spaced; APScheduler or cron would do the same job.)"""
     log.info("Monitoring every %ss. Press Ctrl+C to stop.", interval)
     done = 0
+    last_prune = None
     while True:
         start = time.monotonic()
         try:
             run_once(conn)
             if make_report:
                 report.generate(conn)
+            # Retention: at most once a day, drop rows older than RETENTION_DAYS
+            if config.RETENTION_DAYS > 0 and (last_prune is None or start - last_prune > 86400):
+                removed = db.prune(conn, config.RETENTION_DAYS)
+                last_prune = start
+                if removed:
+                    log.info("Retention: deleted %d checks older than %d days", removed,
+                             config.RETENTION_DAYS)
         except Exception:  # keep going: one bad round must not kill the monitor
             log.exception("Round failed")
         done += 1
